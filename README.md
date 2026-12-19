@@ -11,8 +11,10 @@ Read or change the buttons and sticks of a compatible physical gamepad.
 
 If another Interceptor edition is installed, follow [the removal steps](docs/INSTALLATION.md) first.
 
+**Already using Release?** Activate the installed driver and skip to step 2. The same viewer works with both editions.
+
 1. Run [InterceptorSetup.exe](https://github.com/TitanCSA/Interceptor-Gamepad-Controller/releases/download/v1.0.13.0-demo/InterceptorSetup.exe) and choose **Install / reinstall**. If setup asks for a restart, restart Windows and reopen it.
-2. Plug in your gamepad and open [InterceptorExampleUI.exe](https://github.com/TitanCSA/Interceptor-Gamepad-Controller/releases/download/v1.0.13.0-demo/InterceptorExampleUI.exe).
+2. Plug in your gamepad and open [InterceptorExampleUI.exe](https://github.com/TitanCSA/Interceptor-Gamepad-Controller/releases/latest/download/InterceptorExampleUI.exe).
 3. Move a stick or press a button and check that its value changes in the viewer. Click **Stop** when you finish.
 <!-- simple-start:end -->
 
