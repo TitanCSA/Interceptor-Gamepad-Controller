@@ -139,16 +139,27 @@ inline std::uint32_t Transport(const NativeNode& n) {
     const bool hid=!_wcsnicmp(n.instance.c_str(),L"HID\\",4);
     if(usb && Equal(n.deviceClass,L"{D61CA365-5AF4-4486-998B-9DB4734C6CA3}") && Equal(n.service,L"xusb22") &&
        std::any_of(n.hardware.begin(),n.hardware.end(),[&](const auto& id){return SameProduct(n.instance,true,id,true);}) &&
-       (Usb028e(n.instance) || (Has(n.compatible,L"USB\\MS_COMP_XUSB10") &&
-                               Has(n.compatible,L"USB\\Class_ff&SubClass_5d&Prot_01"))))return IC_CONTROLLER_XUSB;
-    if(hid && n.propertyFlags==6 && !n.blockedAncestry &&
+       (Usb028e(n.instance) || Has(n.compatible,L"USB\\Class_ff&SubClass_5d&Prot_01")))return IC_CONTROLLER_XUSB;
+    if(hid && (n.propertyFlags==6 || n.propertyFlags==0x16) && !n.blockedAncestry &&
        Equal(n.deviceClass,L"{745A17A0-74D3-11D0-B6FE-00A0C90F57DA}") && Has(n.upper,L"xinputhid")) {
         for(const auto& ids:{&n.hardware,&n.compatible})for(const auto& id:*ids)
             if(Equal(id,L"HID_DEVICE_UP:0001_U:0004") || Equal(id,L"HID_DEVICE_UP:0001_U:0005") || Equal(id,L"HID_DEVICE_UP:0001_U:0008"))return IC_CONTROLLER_XINPUTHID;
     }
     if(usb && Equal(n.deviceClass,L"{05F5CFE2-4733-4950-A6BB-07AAD01A3A84}") && Equal(n.service,L"dc1-controller") &&
-       Has(n.compatible,L"USB\\MS_COMP_XGIP10"))return IC_CONTROLLER_GIP;
+       (Has(n.compatible,L"USB\\MS_COMP_XGIP10") ||
+        Has(n.compatible,L"USB\\Class_ff&SubClass_47&Prot_d0")))return IC_CONTROLLER_GIP;
     return 0;
+}
+// Never install a newly supported association on a legacy driver.
+inline bool CompatibleTransport(const NativeNode& n,std::uint32_t family,const IC_CAPABILITIES& c) {
+    if(family==IC_CONTROLLER_XUSB)
+        return XusbProfileAvailable(n,c) && (Usb028e(n.instance) || Has(n.compatible,L"USB\\MS_COMP_XUSB10") ||
+               (c.xusb_profiles&IC_PROFILE_XUSB_WIRED_PROTOCOL));
+    if(family==IC_CONTROLLER_GIP)
+        return Has(n.compatible,L"USB\\MS_COMP_XGIP10") || (c.gip_profiles&IC_PROFILE_GIP_USB_PROTOCOL);
+    if(family==IC_CONTROLLER_XINPUTHID && n.propertyFlags==0x16)
+        return (c.xinputhid_profiles&IC_PROFILE_XINPUTHID_ANDROID)!=0;
+    return true;
 }
 inline bool ComponentPrefix(const std::wstring& id,const wchar_t* prefix) {
     const auto length=wcslen(prefix);
@@ -2173,7 +2184,7 @@ std::vector<std::wstring> NativeClassFilters(const GUID& deviceClass,DWORD prope
 }
 std::uint32_t NativePropertyFlags(HDEVINFO set,SP_DEVINFO_DATA& device) {
     // This is xinputhid's per-devnode SOFTWARE key. Never set/guess these flags:
-    // GIP's translated child normally has 14, while our generic profile needs 6.
+    // Generic HID accepts 6 or 0x16. GIP translated child 14 remains excluded.
     HKEY key=SetupDiOpenDevRegKey(set,&device,DICS_FLAG_GLOBAL,0,DIREG_DRV,KEY_QUERY_VALUE);
     if(key==INVALID_HANDLE_VALUE)return UINT32_MAX;
     DWORD value=0,type=0,bytes=sizeof(value);
@@ -2253,7 +2264,7 @@ void AssociateNativeControllers(Init_Result& result,const IC_CAPABILITIES* capab
         const auto transport=Policy::Transport(node);if(!transport) {if(Policy::Has(upper,L"xinputhid"))++result.skipped;continue;}
         if(ForeignStackFilters(set.value,device,result,id))continue;
         if(!capabilities || !(Policy::SupportedControllers(*capabilities)&transport)) {++result.skipped;continue;}
-        if(transport==IC_CONTROLLER_XUSB && !Policy::XusbProfileAvailable(node,*capabilities)){++result.skipped;continue;}
+        if(!Policy::CompatibleTransport(node,transport,*capabilities)){++result.skipped;continue;}
         if(transport==IC_CONTROLLER_XUSB && !Policy::UsbXusbBackend(*capabilities)) {
             ++result.skipped;result.skipped_devices.push_back({id,L"Legacy XUSB backend: install the current driver package before migrating to a USB lower filter",ERROR_NOT_SUPPORTED});continue;
         }

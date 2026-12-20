@@ -26,6 +26,7 @@ try {
     $bindingStarted=$true
     $code=Invoke-InterceptorSetupHelper $helper @('--install',$payload)
     if($code -notin @(0,3010)){throw ('Device association failed: '+$code)}
+    if($script:InterceptorNeedsReboot){$code=3010}
     if($code -eq 0){
         if((Invoke-InterceptorSetupHelper $helper @('--status') 20000) -ne 0){throw 'Driver API did not respond after installation.'}
         Set-InterceptorPhase 'Initialize supported input interfaces'
@@ -38,7 +39,11 @@ try {
     Set-InterceptorPendingControllers $code (Get-FileHash -LiteralPath (Join-Path $payload 'InterceptorGamepadController.sys') -Algorithm SHA256).Hash
     Get-InterceptorPackages|Select-Object Driver,OriginalFileName|ConvertTo-Json|Set-Content -LiteralPath (Join-Path (Get-InterceptorDataRoot) 'packages.json') -Encoding UTF8
     Complete-InterceptorOperation $code
-    Write-Host 'Installation verified. Physical input passes through until an application opens capture.'
+    if($code -eq 3010){
+        Write-Host 'Restart Windows normally to finish installation, then reopen this installer.'
+    }else{
+        Write-Host 'Installation verified. Physical input passes through until an application opens capture.'
+    }
 }catch{
     $code=if($logged){Write-InterceptorFailure $_}else{Write-Host $_.Exception.ToString();if($script:InterceptorLastExitCode -notin @(0,3010)){$script:InterceptorLastExitCode}else{1}}
     $safeToRemove=$false

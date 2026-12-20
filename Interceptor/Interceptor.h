@@ -22,7 +22,7 @@
 #define IC_SDK_SERVICE L"InterceptorGamepadController"
 #define IC_SDK_DOS_DEVICE L"\\\\.\\InterceptorGamepadController"
 
-// Interceptor SDK 1.0.13.0. Compile Interceptor.cpp once alongside your application.
+// Interceptor SDK 1.0.14.0. Compile Interceptor.cpp once alongside your application.
 // This header has no local-header dependencies. Windows x64, C++17.
 
 // ---- Interceptor.h ----
@@ -214,7 +214,10 @@ typedef struct IC_CREATE_RESULT { uint32_t version,count;uint64_t generation; } 
 #define IC_PROFILE_XUSB_WIRED_028E 1u
 #define IC_PROFILE_XUSB_WIRED_COMPATIBLE 2u
 #define IC_PROFILE_XUSB_USB_FILTER 4u
+#define IC_PROFILE_XUSB_WIRED_PROTOCOL 8u
 #define IC_PROFILE_XINPUTHID_GENERIC6 1u
+#define IC_PROFILE_XINPUTHID_ANDROID 2u
+#define IC_PROFILE_GIP_USB_PROTOCOL 4u
 #define IC_PROFILE_GIP_USB_GAMEPAD14 1u
 #define IC_PROFILE_GIP_USB_GAMEPAD_RAW 2u
 // Immutable capabilities. No input or capture is required. These profile bits

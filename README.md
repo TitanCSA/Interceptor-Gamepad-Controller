@@ -5,6 +5,10 @@ Read or change the buttons and sticks of a compatible physical gamepad.
 
 [Guide en français](https://titancsa.github.io/fr/remapper-manette-windows/) · [SDK](#sdk-and-packages) · [Full version on Discord](https://titancsa.github.io/about/evidence/#release-contact)
 
+## Controller compatibility in 1.0.14.0
+
+This update improves GIP detection when Windows reuses cached device information, expands wired XUSB and XInputHID recognition, and fixes recovery after a malformed report. See [supported profiles and limits](docs/COMPATIBILITY.md).
+
 ## First steps
 
 **64-bit Windows 10 version 1709 or later, or Windows 11.**
@@ -13,7 +17,7 @@ If another Interceptor edition is installed, follow [the removal steps](docs/INS
 
 **Already using Release?** Activate the installed driver and skip to step 2. The same viewer works with both editions.
 
-1. Run [InterceptorSetup.exe](https://github.com/TitanCSA/Interceptor-Gamepad-Controller/releases/download/v1.0.13.0-demo/InterceptorSetup.exe) and choose **Install / reinstall**. If setup asks for a restart, restart Windows and reopen it.
+1. Run [InterceptorSetup.exe](https://github.com/TitanCSA/Interceptor-Gamepad-Controller/releases/download/v1.0.14.0-demo/InterceptorSetup.exe) and choose **Install / reinstall**. If setup asks for a restart, restart Windows and reopen it.
 2. Plug in your gamepad and open [InterceptorExampleUI.exe](https://github.com/TitanCSA/Interceptor-Gamepad-Controller/releases/latest/download/InterceptorExampleUI.exe).
 3. Move a stick or press a button and check that its value changes in the viewer. Click **Stop** when you finish.
 <!-- simple-start:end -->

@@ -6,12 +6,33 @@ function Assert-Administrator {
     if(![Environment]::Is64BitProcess) { throw 'Utiliser Windows PowerShell x64.' }
     if([Environment]::OSVersion.Version.Build -lt 16299) { throw 'Windows 10 version 1709 ou plus recent, ou Windows 11 x64 requis.' }
 }
+function Test-InterceptorRemovalPending([string]$Name,[string]$ServiceKey) {
+    if((Get-ItemProperty -LiteralPath $ServiceKey -ErrorAction SilentlyContinue).DeleteFlag -eq 1){return $true}
+    if($Name -notmatch '^(Interceptor|InterceptionV2)'){return $false}
+    $statePath=Join-Path $env:ProgramData ($Name+'\state.json')
+    try {
+        $stateFile=Get-Item -LiteralPath $statePath -ErrorAction SilentlyContinue
+        if(!$stateFile -or $stateFile.PSIsContainer -or $stateFile.Length -gt 1MB){return $false}
+        $state=Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+        return $state.Schema -eq 1 -and $state.PendingUninstall -is [bool] -and $state.PendingUninstall
+    } catch {return $false}
+}
 function Assert-InterceptorInstallationBoundary {
-    foreach($name in @('Interceptor')){
-        if(Test-Path -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\'+$name)){
-            $script:InterceptorLastExitCode=1638
-            throw ('Incompatible Interceptor edition is still installed or pending removal: '+$name+'. Uninstall that edition and restart Windows before installing this product. Its driver and services were not changed.')
-        }
+    $pending=@()
+    foreach($name in @('Interceptor','InterceptorKeyboardMouseRelease','InterceptorGamepadControllerRelease')){
+        $key='HKLM:\SYSTEM\CurrentControlSet\Services\'+$name
+        if(!(Test-Path -LiteralPath $key)){continue}
+        if(Test-InterceptorRemovalPending $name $key){$pending+=$name;continue}
+        $script:InterceptorLastExitCode=1638
+        throw ('Conflicting Interceptor edition is still installed: '+$name+'. Uninstall it before switching editions.')
+    }
+    $ownKey='HKLM:\SYSTEM\CurrentControlSet\Services\'+$script:InterceptorService
+    if((Test-Path -LiteralPath $ownKey) -and (Test-InterceptorRemovalPending $script:InterceptorService $ownKey)){
+        $pending+=$script:InterceptorService
+    }
+    if($pending.Count){
+        $script:InterceptorLastExitCode=3017
+        throw ('Windows is still removing these driver services: '+($pending -join ', ')+'. Restart Windows, then run setup again.')
     }
 }
 function Add-InterceptorPackage([string]$Path) {

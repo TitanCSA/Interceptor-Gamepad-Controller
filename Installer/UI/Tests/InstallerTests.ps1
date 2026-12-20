@@ -5,16 +5,23 @@ New-Item -ItemType Directory -Path $ReportDirectory -Force|Out-Null
 . (Join-Path $source 'Package\Common.ps1')
 $checks=0
 function Expect($Condition,[string]$Message){if(!$Condition){throw $Message};$script:checks++}
-function CheckBoundary([string[]]$Present,[bool]$ExpectedBlocked){
+function CheckBoundary([string[]]$Present,[bool]$ExpectedBlocked,[string[]]$PendingServices=@()){
  function Test-Path {param([string]$LiteralPath) return (@($Present|Where-Object {$LiteralPath -eq ('HKLM:\SYSTEM\CurrentControlSet\Services\'+$_)}).Count -gt 0)}
+ function Get-ItemProperty {param($LiteralPath,$ErrorAction) if(($LiteralPath -split '\\')[-1] -in $PendingServices){return [pscustomobject]@{DeleteFlag=1}}}
+ $expected=if($PendingServices.Count){3017}else{1638}
  $blocked=$false;$script:InterceptorLastExitCode=0
- try{Assert-InterceptorInstallationBoundary}catch{if($script:InterceptorLastExitCode -ne 1638){throw};$blocked=$true}
+ try{Assert-InterceptorInstallationBoundary}catch{if($script:InterceptorLastExitCode -ne $expected){throw};$blocked=$true}
  Expect ($blocked -eq $ExpectedBlocked) 'Edition boundary rejected a compatible product or accepted a conflicting product'
 }
+CheckBoundary @($script:InterceptorService) $true @($script:InterceptorService)
+CheckBoundary @('Interceptor') $true @('Interceptor')
 CheckBoundary @() $false
 CheckBoundary @($script:InterceptorService) $false
-CheckBoundary @('Interceptor') ($script:InterceptorService -ne 'Interceptor')
-CheckBoundary @('InterceptorKeyboardMouse','InterceptorGamepadController') ($script:InterceptorService -eq 'Interceptor')
+CheckBoundary @('Interceptor') $true
+CheckBoundary @('InterceptorKeyboardMouse') $false
+CheckBoundary @('InterceptorKeyboardMouseRelease') $true
+CheckBoundary @('InterceptorGamepadController') $false
+CheckBoundary @('InterceptorGamepadControllerRelease') $true
 
 $fixture=Join-Path $ReportDirectory ('SetupFixture-'+[guid]::NewGuid().ToString('N')+'.exe')
 $code=@'
@@ -54,6 +61,8 @@ function Row([string]$Id='ROOT\fixture\0000',[int]$Problem=0,[uint32]$Flags=8,[b
 function State([object[]]$Devices){[pscustomobject]@{schema=1;service=$script:InterceptorService;devices=$Devices}}
 $root=Row;$before=State @($root)
 Expect (Get-InterceptorSetupAssessment (State @($root)) $before).Ready 'Healthy endpoint rejected'
+$requestedRestart=Get-InterceptorSetupAssessment (State @((Row))) $before -RestartRequested
+Expect ($requestedRestart.Settled -and $requestedRestart.RestartRequired -and !$requestedRestart.Ready) 'Setup reported ready while an earlier step requested a restart'
 Expect (!(Get-InterceptorSetupAssessment (State @()) $before).Settled) 'Missing endpoint accepted'
 for($i=1;$i -le 57;$i++){
  $a=Get-InterceptorSetupAssessment (State @((Row -Problem $i -Flags 1024))) $before -RestartRequested
@@ -119,7 +128,10 @@ function Assert-InterceptorPayload($p) {}
 function Assert-InterceptorUsbPackage($p) {}
 function Get-InterceptorWindowsTool($n){return 'unused'}
 function Enter-InterceptorOperation {}
-function Assert-InterceptorInstallationBoundary {}
+function Assert-InterceptorInstallationBoundary {if($case.PendingRemoval){$script:InterceptorLastExitCode=3017;throw 'Pending removal'}}
+$script:InterceptorService='InstallerAuditFixture'
+function Test-Path { param($LiteralPath) return [bool]$case.PendingRemoval }
+function Get-ItemProperty { param($LiteralPath,$ErrorAction) return [pscustomobject]@{DeleteFlag=1} }
 function Start-InterceptorLog($n){$events.Add('log')}
 function Stop-Transcript {}
 function Get-InterceptorDataRoot {return $PSScriptRoot}
@@ -157,6 +169,7 @@ $pwsh=Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powersh
 foreach($c in @(
  @{Fail=$false;Restore=0;Timeout=$false;StageRestart=$false},
  @{Fail=$false;Restore=0;Timeout=$false;StageRestart=$true},
+ @{PendingRemoval=$true},
  @{Fail=$true;Restore=3010;Timeout=$false;StageRestart=$false},
  @{Fail=$true;Restore=7;Timeout=$false;StageRestart=$false},
  @{Fail=$true;Restore=0;Timeout=$false;StageRestart=$false},
@@ -165,6 +178,8 @@ foreach($c in @(
  [IO.File]::WriteAllText((Join-Path $caseDirectory 'case.json'),($c|ConvertTo-Json))
  $r=Invoke-InterceptorProcess $pwsh @('-NoProfile','-NonInteractive','-File',(Join-Path $caseDirectory 'Install.ps1')) -Capture
  $events=Get-Content -LiteralPath (Join-Path $caseDirectory 'events.json') -Raw|ConvertFrom-Json
+ if($c.StageRestart){Expect ('--status' -notin $events) 'Status probe ran while Driver Store requested a restart'}
+ if($c.PendingRemoval){Expect ($r.ExitCode -eq 3017 -and $events.Count -eq 0) 'Pending service removal changed installation state';continue}
  if(!$c.Fail){Expect ($r.ExitCode -eq $(if($c.StageRestart){3010}else{0})) 'Staging reboot code lost';Expect ('verify' -in $events) 'Success without PnP verification'}
  elseif($c.Timeout){Expect ($r.ExitCode -eq 1460 -and '--restore' -notin $events -and 'remove=oem2.inf' -notin $events) 'Timeout caused competing rollback/deletion'}
  else{Expect ($r.ExitCode -eq 7) 'Original failure code lost';Expect (('remove=oem2.inf' -in $events) -eq ($c.Restore -eq 0)) 'Unsafe package removal before restoration completed'}

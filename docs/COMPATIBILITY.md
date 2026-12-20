@@ -6,9 +6,17 @@ It has no keyboard/mouse injection API or keyboard/mouse mapper; excluded stacks
 | Family | Supported approach | Limits |
 | --- | --- | --- |
 | HID gamepad / joystick | Descriptor-driven decoding and re-encoding; dynamic axes, triggers, hats, buttons and other declared values | Proprietary meanings and malformed descriptors cannot be inferred. |
-| XInput / XUSB | Supported wired Xbox 360-style USB profiles; kernel 1.0.4.0 filters below `xusb22` | Windows retains native input-consumer policy and HID translation. This does not cover every adapter, wireless receiver or proprietary protocol. |
+| XInput / XUSB | Supported wired Xbox 360-style USB profiles; the driver filters below `xusb22` | Windows retains native input-consumer policy and HID translation. This does not cover every adapter, wireless receiver or proprietary protocol. |
 | XInputHID | Supported Windows controller HID collection and source association | The collection and connection must expose the expected profile. This is a separate family from native XUSB. |
-| GIP | Validated metadata and supported complete input frames, including extended input frames | No firmware, authentication or audio command injection; unsupported formats remain explicit. |
+| GIP | USB gamepad reports from 18 to 64 bytes with a standard input prefix | No firmware, authentication or audio command injection; unsupported formats remain explicit. |
+
+### Gamepad profiles in 1.0.14.0
+
+GIP uses the active USB interface and checks that both interrupt endpoints belong to it. When Windows reuses cached metadata, the driver can recognize a gamepad after a valid HELLO and four consecutive matching reports with a change in controls. Move a stick or press a button if a newly connected controller remains idle. This fallback is heuristic. An incompatible device description overrides it. Reopen the capture context if a report change ends capture.
+
+Wired XUSB accepts self-sized reports up to 64 bytes. XInputHID accepts generic profiles with the Android flag and excludes translated GIP children. For HID, a full-size report with an undeclared ID can still reach Windows outside capture.
+
+The driver and SDK passed automated tests with simulated USB traffic. Physical SCUF and GameSir models have not been verified for this release. Proprietary wireless protocols and vendor buttons may require additional support.
 
 Compatible USB profiles can include **DS4 / DualShock 4 (PS4), DualSense (PS5), wired Xbox 360, Xbox One and Xbox Series X|S**.
 A model name alone does not establish support for every firmware, Bluetooth connection, wireless adapter or vendor feature.
