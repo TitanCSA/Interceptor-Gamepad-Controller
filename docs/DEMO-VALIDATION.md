@@ -1,4 +1,11 @@
-# Validation scope - 1.0.13.0
+# Validation scope for 1.0.14.0
+
+The signed demo driver, clock and catalog were verified against the submitted binaries. Both installers embed the same package. Their self-tests run without installing a driver. The downloadable viewer supports both editions. The viewer built from this public repository targets Demo.
+
+Tests covered GIP initialization, cache replacement, recovery, XUSB report lengths, HID lifecycle, and USB endpoint selection. AddressSanitizer ran on user-mode fixtures. We did not install this version on a physical test machine or verify SCUF and GameSir models. See [compatibility](COMPATIBILITY.md) for limits.
+
+## Historical validation for 1.0.13.0
+
 
 The embedded driver and required demo clock carry valid Microsoft Windows
 Hardware Compatibility Publisher signatures. Their executable bodies and INF

@@ -1,8 +1,6 @@
-# Input performance candidate
+# Input performance
 
-Interceptor Gamepad / Controller 1.0.13.0 is a local source candidate awaiting its
-matching Microsoft-signed driver CAB. Existing embedded signed payloads are
-intentionally retained until that CAB returns; they are not the candidate driver.
+The 1.0.14.0 installers include the signed demo driver. The following notes describe the earlier performance work.
 The trial remains one hour per Windows boot.
 
 The shared SDK uses one grouped readiness check after sparse input and individual
