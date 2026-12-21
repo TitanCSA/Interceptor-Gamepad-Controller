@@ -1866,6 +1866,15 @@ DWORD PendingRestart(bool& pending) {
     pending=status==ERROR_SUCCESS && flag!=0;
     return status==ERROR_FILE_NOT_FOUND || status==ERROR_PATH_NOT_FOUND?ERROR_SUCCESS:static_cast<DWORD>(status);
 }
+DWORD ClearRestart() {
+    HKEY key=nullptr;
+    LSTATUS status=RegOpenKeyExW(HKEY_LOCAL_MACHINE,RestartKey,0,KEY_SET_VALUE|KEY_WOW64_64KEY,&key);
+    if(status==ERROR_SUCCESS) {
+        status=RegDeleteValueW(key,L"Required");
+        RegCloseKey(key);
+    }
+    return status==ERROR_FILE_NOT_FOUND || status==ERROR_PATH_NOT_FOUND?ERROR_SUCCESS:static_cast<DWORD>(status);
+}
 DWORD RememberRestart() {
     HKEY key=nullptr;
     LSTATUS status=RegCreateKeyExW(HKEY_LOCAL_MACHINE,RestartKey,0,nullptr,REG_OPTION_VOLATILE,KEY_SET_VALUE|KEY_WOW64_64KEY,nullptr,&key,nullptr);
@@ -2047,15 +2056,32 @@ void WriteFilters(HDEVINFO set,SP_DEVINFO_DATA& device,const std::vector<wchar_t
         empty?nullptr:reinterpret_cast<const BYTE*>(filters.data()),empty?0:static_cast<DWORD>(filters.size()*sizeof(wchar_t))))
         throw std::system_error(GetLastError(),std::system_category(),"Write per-device HID filters");
 }
-bool ActiveControllerFilter(const std::wstring& id,const GUID& guid=IC_HID_INTERFACE_GUID) {
+bool ActiveControllerFilter(const std::wstring& id,const GUID& guid) {
     DeviceSet set{SetupDiGetClassDevsW(&guid,id.c_str(),nullptr,DIGCF_PRESENT|DIGCF_DEVICEINTERFACE)};
     if(set.value==INVALID_HANDLE_VALUE)throw std::system_error(GetLastError(),std::system_category(),"Query active controller filter");
-    SP_DEVICE_INTERFACE_DATA item{};item.cbSize=sizeof(item);
-    if(!SetupDiEnumDeviceInterfaces(set.value,nullptr,&guid,0,&item)) {
-        if(GetLastError()==ERROR_NO_MORE_ITEMS)return false;
-        throw std::system_error(GetLastError(),std::system_category(),"Query controller interface");
+    for(DWORD index=0;;++index) {
+        SP_DEVICE_INTERFACE_DATA item{};item.cbSize=sizeof(item);
+        if(!SetupDiEnumDeviceInterfaces(set.value,nullptr,&guid,index,&item)) {
+            if(GetLastError()==ERROR_NO_MORE_ITEMS)return false;
+            throw std::system_error(GetLastError(),std::system_category(),"Query controller interface");
+        }
+        if(item.Flags&SPINT_ACTIVE)return true;
     }
-    return (item.Flags&SPINT_ACTIVE)!=0;
+}
+void CheckControllerInterface(SP_DEVINFO_DATA& device,Init_Result& result,const std::wstring& id,const GUID& guid) {
+    ++result.already_associated;
+    // PnP may publish the interface after starting the devnode.
+    for(unsigned attempt=0;attempt<5;++attempt) {
+        if(attempt)Sleep(125);
+        ULONG status=0,problem=0;
+        if(CM_Get_DevNode_Status(&status,&problem,device.DevInst,0)!=CR_SUCCESS) {
+            RecordError(result,ERROR_DEVICE_NOT_CONNECTED,"Controller disconnected during detection",id);
+            return;
+        }
+        if(problem==CM_PROB_NEED_RESTART){result.reboot_required=true;return;}
+        if((status&DN_STARTED) && !(status&DN_HAS_PROBLEM) && ActiveControllerFilter(id,guid))return;
+    }
+    RecordError(result,ERROR_NOT_READY,"Controller interface unavailable. Reconnect the controller and retry.",id);
 }
 std::vector<std::wstring> FilterNames(const std::vector<wchar_t>& values);
 bool NativeClassFilterMissing(const GUID& deviceClass,DWORD property);
@@ -2103,8 +2129,7 @@ void AssociateControllers(Init_Result& result,bool remove) {
         }
         if(found==!remove) {
             if(!remove) {
-                ++result.already_associated;CheckStarted(device,result);
-                if(!ActiveControllerFilter(id))result.reboot_required=true;
+                CheckControllerInterface(device,result,id,IC_HID_INTERFACE_GUID);
             }
             continue;
         }
@@ -2277,8 +2302,7 @@ void AssociateNativeControllers(Init_Result& result,const IC_CAPABILITIES* capab
         if(transport==IC_CONTROLLER_XUSB) {
             if(ConfigureXusbUsbFilters(result,upper,lower,[&](DWORD property,const auto& filters){WriteNativeFilters(set.value,device,property,filters);}))++result.associated;
             else {
-                ++result.already_associated;CheckStarted(device,result);
-                const GUID guid=IC_XUSB_INTERFACE_GUID;if(!ActiveControllerFilter(id,guid))result.reboot_required=true;
+                CheckControllerInterface(device,result,id,IC_XUSB_INTERFACE_GUID);
             }
             continue;
         }
@@ -2292,10 +2316,9 @@ void AssociateNativeControllers(Init_Result& result,const IC_CAPABILITIES* capab
         const auto& original=gip?lower:upper;
         const auto updated=Policy::Filters(original,transport,false);
         if(original==updated) {
-            ++result.already_associated;CheckStarted(device,result);
             const GUID gipGuid=IC_GIP_INTERFACE_GUID,xusbGuid=IC_XUSB_INTERFACE_GUID,xihGuid=IC_XINPUTHID_INTERFACE_GUID;
             const auto& guid=gip?gipGuid:transport==IC_CONTROLLER_XUSB?xusbGuid:xihGuid;
-            if(!ActiveControllerFilter(id,guid))result.reboot_required=true;
+            CheckControllerInterface(device,result,id,guid);
         } else {
             WriteNativeFilters(set.value,device,property,updated);++result.associated;
             // Pending I/O may belong to other applications. Only the explicit
@@ -2393,9 +2416,10 @@ static Init_Result Initialize() {
     const DWORD wait=WaitForSingleObject(interprocess.value,30000);
     if(wait!=WAIT_OBJECT_0 && wait!=WAIT_ABANDONED) {RecordError(result,wait==WAIT_TIMEOUT?ERROR_BUSY:GetLastError(),"Wait for another initialization to finish");return result;}
     interprocess.owned=true;
-    result.error=PendingRestart(result.reboot_required);
+    // A replug can rebuild the device stack within this boot. Always probe again.
+    bool previouslyPending=false;
+    result.error=PendingRestart(previouslyPending);
     if(result.error) {result.error_detail="Read pending Windows restart state";return result;}
-    if(result.reboot_required)return result;
     // Snapshot instance IDs before changing stacks; updating one device can
     // invalidate an ongoing enumeration. Reopen and recheck each instance.
 #if IC_PRODUCT_HAS_KEYBOARD_MOUSE
@@ -2446,6 +2470,10 @@ static Init_Result Initialize() {
     if(!result.error && !result.reboot_required) {
         try {if(Get_Status().version!=IC_VERSION)RecordError(result,ERROR_REVISION_MISMATCH,"Verify driver ABI after association");}
         catch(const std::system_error& e) {RecordError(result,static_cast<DWORD>(e.code().value()),e.what());}
+    }
+    if(previouslyPending && !result.error && !result.reboot_required) {
+        const DWORD error=ClearRestart();
+        if(error)RecordError(result,error,"Clear completed device restart");
     }
     result.ready=!result.error && !result.reboot_required;
     return result;

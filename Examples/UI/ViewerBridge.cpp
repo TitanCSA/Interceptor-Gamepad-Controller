@@ -246,7 +246,7 @@ void Run(uint8_t mask, uint8_t controllers) noexcept {
         }
         if (StopRequested())
             return;
-        if (init.reboot_required) {
+        if (init.reboot_required && !init.error) {
             const auto error = init.error ? init.error : ERROR_SUCCESS_REBOOT_REQUIRED;
             RecordFailure(s, error, 0, "Device associations require a Windows restart");
             Status(ViewerRebootRequired, error);

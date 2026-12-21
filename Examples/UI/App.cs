@@ -231,7 +231,7 @@ namespace InterceptorViewer {
     case 1:state.Text="Initializing devices...";detail.Text="Windows is preparing associations. Input will be forwarded.";break;
     case 2:state.Text="Live observation";detail.Text="Move a controller stick or press a controller button.";break;
     case 3:state.Text="No source registered for this family";detail.Text=Kind==4?"This tab covers direct XInputHID collections. For a controller with a GIP or XUSB parent, select the parent tab.":"No Interceptor reader was found for the selected family. Check the connection and installer associations.";break;
-    case 4:state.Text="Restart required";detail.Text="New devices were associated. Save your work and restart Windows before trying again.";break;
+    case 4:state.Text="Restart required";detail.Text="Reconnect the controller and retry. Restart Windows if still required.";break;
     case 5:state.Text="Capture operation not supported";detail.Text="The capture operation was rejected. The stage and error below identify where it stopped.";break;
     case 7:state.Text="Observation stopped automatically";detail.Text="The capture was released; this viewer is no longer intercepting inputs.";break;
     case 8:state.Text="Waiting for a compatible source";detail.Text="Waiting for the selected family to become capturable. Inputs pass through until ready. Observe remains active; Stop releases it.";break;
@@ -265,8 +265,8 @@ namespace InterceptorViewer {
    if(closed||closingRequested||suppressRestartPrompt)return;
    var dialog=new Window{Title="Interceptor - Restart required",Owner=Window,WindowStartupLocation=WindowStartupLocation.CenterOwner,SizeToContent=SizeToContent.Height,Width=505,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Background=Palette.Paper,FontFamily=Window.FontFamily};
    dialog.Resources.Add(typeof(Button),ButtonStyle());var content=new StackPanel{Margin=new Thickness(25)};dialog.Content=content;
-   content.Children.Add(Label("New devices detected",22,Palette.Ink,FontWeights.SemiBold));
-   var message=Label("New controller devices have been detected. Restart Windows to use them with Interceptor.\n\nSave your work before restarting.",14,Palette.Muted);message.TextWrapping=TextWrapping.Wrap;message.Margin=new Thickness(0,13,0,22);content.Children.Add(message);
+   content.Children.Add(Label("Controller restart required",22,Palette.Ink,FontWeights.SemiBold));
+   var message=Label("Choose Restart later, reconnect the controller and try again. If Windows still requires a restart, save your work first.",14,Palette.Muted);message.TextWrapping=TextWrapping.Wrap;message.Margin=new Thickness(0,13,0,22);content.Children.Add(message);
    var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};content.Children.Add(buttons);
    var now=new Button{Content="Restart now",Background=Palette.Blue,Foreground=Palette.Paper,Margin=new Thickness(0,0,9,0)};
    var later=new Button{Content="Restart later",IsDefault=true,IsCancel=true};buttons.Children.Add(now);buttons.Children.Add(later);

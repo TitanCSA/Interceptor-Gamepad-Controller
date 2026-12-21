@@ -15,9 +15,11 @@ This update improves GIP detection when Windows reuses cached device information
 
 If another Interceptor edition is installed, follow [the removal steps](docs/INSTALLATION.md) first.
 
+**Reconnect update (r2)** — If the current driver is installed, try the updated viewer first. Reconnect the controller and reopen the viewer if detection is delayed. Applications embedding the SDK need a rebuild. Follow any Windows restart request during installation.
+
 **Already using Release?** Activate the installed driver and skip to step 2. The same viewer works with both editions.
 
-1. Run [InterceptorSetup.exe](https://github.com/TitanCSA/Interceptor-Gamepad-Controller/releases/download/v1.0.14.0-demo/InterceptorSetup.exe) and choose **Install / reinstall**. If setup asks for a restart, restart Windows and reopen it.
+1. Run [InterceptorSetup.exe](https://github.com/TitanCSA/Interceptor-Gamepad-Controller/releases/download/v1.0.14.0-demo-r2/InterceptorSetup.exe) and choose **Install / reinstall**. If setup asks for a restart, restart Windows and reopen it.
 2. Plug in your gamepad and open [InterceptorExampleUI.exe](https://github.com/TitanCSA/Interceptor-Gamepad-Controller/releases/latest/download/InterceptorExampleUI.exe).
 3. Move a stick or press a button and check that its value changes in the viewer. Click **Stop** when you finish.
 <!-- simple-start:end -->
